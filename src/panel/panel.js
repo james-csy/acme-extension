@@ -326,20 +326,33 @@
     glide.timer = setTimeout(() => (host.style.transition = 'none'), 300);
   }
 
+  // A modal dialog (a connection note's, regular LinkedIn's native <dialog> or Sales Navigator's
+  // artdeco modal) is drawn above everything else and makes the rest of the page unclickable, or
+  // pulls focus back into itself: a panel outside it is hidden behind it, or shown but can't be
+  // typed in. So while the box is in one, the panel is put inside it, and back out once it's gone.
+  function modalFor(box) {
+    return box?.closest?.('dialog[open], [aria-modal="true"], .artdeco-modal') || null;
+  }
+  function mount() {
+    const box = [anchor, contextBox].find(isShown);
+    const parent = modalFor(box) || document.documentElement;
+    if (host.parentNode !== parent) parent.append(host);
+  }
+
   // Where the panel was dragged to, else beside the chat's message box with their bottoms lined up: to
   // its right if there's room (on the messaging page, over the right-hand column), else to its
   // left (a pop-up chat in the corner), else just above it. With no chat on screen for now, it
   // stays where it is. Kept inside the window.
   function place() {
     if (!host) return;
+    mount();
     const { width, height } = host.getBoundingClientRect();
     let left = innerWidth - width - 16;
     let top = 96;
     let origin = 'top right';
     const box = isShown(anchor) ? boxRect(anchor) : null;
     if (placed && !state.pos && !box) {
-      left = parseFloat(host.style.left);
-      top = parseFloat(host.style.top);
+      ({ left, top } = place.last);
       origin = els.panel.style.transformOrigin || origin;
     } else if (state.pos) {
       ({ left, top } = state.pos);
@@ -370,8 +383,17 @@
     host.style.visibility = anyBox && !state.pos && box && (box.bottom < 0 || box.top > innerHeight) ? 'hidden' : '';
     left = Math.max(MARGIN, Math.min(left, innerWidth - width - MARGIN));
     top = Math.max(MARGIN, Math.min(top, innerHeight - height - MARGIN));
-    host.style.left = `${Math.round(left)}px`;
-    host.style.top = `${Math.round(top)}px`;
+    // Inside a modal that's transformed (e.g. while it animates in), position: fixed counts from
+    // the modal rather than the window: measure where 0,0 lands and allow for it
+    let [dx, dy] = [0, 0];
+    if (host.parentNode !== document.documentElement) {
+      host.style.transition = 'none';
+      host.style.left = host.style.top = '0px';
+      ({ left: dx, top: dy } = host.getBoundingClientRect());
+    }
+    place.last = { left, top };
+    host.style.left = `${Math.round(left - dx)}px`;
+    host.style.top = `${Math.round(top - dy)}px`;
     placed = true;
   }
 

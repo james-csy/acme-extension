@@ -924,6 +924,55 @@
       history.back();
       await wait(100);
 
+      // --- Modal dialogs ------------------------------------------------------------
+      // Regular LinkedIn's invite note is in a native modal <dialog> (drawn above everything, the
+      // rest of the page inert); Sales Navigator's in an artdeco modal that pulls focus back into
+      // itself. Either way the panel goes inside the modal, can be seen and typed in, and comes back
+      // out when it closes.
+      history.pushState({}, '', '/in/dana-brooks/');
+      const nativeModal = document.createElement('dialog');
+      nativeModal.innerHTML = '<h2>Add a note to your invitation</h2><textarea id="custom-message" style="width:400px;height:80px"></textarea>';
+      document.body.append(nativeModal);
+      nativeModal.showModal();
+      nativeModal.querySelector('textarea').focus();
+      await wait(1200);
+      const modalPanel = () => {
+        const p = panelHost()?.getBoundingClientRect();
+        return p && document.elementFromPoint(p.left + p.width / 2, p.top + 40) === panelHost();
+      };
+      const companyField = () => CN.panel.root.querySelector('.field.company input');
+      companyField().focus();
+      expect('modal: panel inside a native modal dialog, on top, company editable',
+        [nativeModal.contains(panelHost()), modalPanel(), CN.panel.root.activeElement === companyField()], [true, true, true]);
+      nativeModal.querySelector('textarea').focus();
+      nativeModal.close();
+      nativeModal.remove();
+      await wait(900);
+      expect('modal: panel leaves with the dialog', document.querySelector('connect-note-panel'), null);
+
+      // An artdeco-style modal: transformed (as while animating in) and trapping focus
+      const artdeco = document.createElement('div');
+      artdeco.className = 'artdeco-modal';
+      artdeco.setAttribute('role', 'dialog');
+      artdeco.style.cssText = 'position:fixed;left:20px;top:300px;transform:translateY(10px);';
+      artdeco.innerHTML = '<textarea name="message" style="width:120px;height:80px"></textarea>';
+      document.body.append(artdeco);
+      const trap = (event) => {
+        if (!artdeco.contains(event.target)) artdeco.querySelector('textarea').focus();
+      };
+      document.addEventListener('focusin', trap, true);
+      artdeco.querySelector('textarea').focus();
+      await wait(1200);
+      companyField().focus();
+      const besideModal = panelHost().getBoundingClientRect().left - artdeco.querySelector('textarea').getBoundingClientRect().right;
+      expect('modal: panel inside a focus-trapping modal, company editable, placed beside the box',
+        [artdeco.contains(panelHost()), CN.panel.root.activeElement === companyField(), besideModal > 0 && besideModal < 40], [true, true, true]);
+      document.removeEventListener('focusin', trap, true);
+      artdeco.remove();
+      await wait(900);
+      history.back();
+      await wait(100);
+
       // --- Popup ----------------------------------------------------------------
       // The toolbar popup loads without a script error (an element id the script expects but the
       // page no longer has stops it before it checks for updates) and asks for an update check
