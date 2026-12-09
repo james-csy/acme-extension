@@ -168,6 +168,23 @@
       const followUp = await CN.saveTemplate({ title: 'Event follow-up', type: 'connection_note', body: 'Great meeting you, {name}!' });
       const inmail = await CN.saveTemplate({ title: 'Cold InMail', type: 'inmail', subject: 'Quick question, {name}', body: 'Hi {name}…' });
       expect('library: sorted by title', (await CN.listTemplates()).map((x) => x.title), ['Cold InMail', 'Connection note', 'Event follow-up']);
+
+      // --- Library: order -----------------------------------------------------
+      const titles = async () => (await CN.listTemplates()).map((x) => x.title);
+      await CN.saveOrder([followUp.id, inmail.id]);
+      expect('order: arranged first, the rest by title', await titles(), ['Event follow-up', 'Cold InMail', 'Connection note']);
+      await CN.saveOrder([inmail.id, 'tpl_connection_note', followUp.id, 'tpl_gone', inmail.id]);
+      expect('order: saved, unknown and repeated ids dropped', [await titles(), store.sync.order], [['Cold InMail', 'Connection note', 'Event follow-up'], [inmail.id, 'tpl_connection_note', followUp.id]]);
+      await CN.saveOrder([followUp.id, 'tpl_connection_note', inmail.id]);
+      const added = await CN.saveTemplate({ title: 'Aardvark', type: 'message', body: 'Hi' });
+      expect('order: a new template goes last', await titles(), ['Event follow-up', 'Connection note', 'Cold InMail', 'Aardvark']);
+      await CN.saveTemplate({ ...added, title: 'Aardvark (edited)' });
+      expect('order: editing keeps the place', (await titles()).at(-1), 'Aardvark (edited)');
+      await CN.deleteTemplate(added.id);
+      expect('order: delete removes it from the order', store.sync.order, [followUp.id, 'tpl_connection_note', inmail.id]);
+      await Promise.all([CN.saveOrder(['tpl_connection_note', followUp.id, inmail.id]), CN.deleteTemplate('tpl_none')]);
+      expect('order: concurrent changes both kept', store.sync.order, ['tpl_connection_note', followUp.id, inmail.id]);
+      await chrome.storage.sync.remove('order');
       expect('library: no InMail default until chosen', await CN.defaultTemplate('inmail'), null);
       await CN.saveSettings({ defaults: { ...(await CN.getSettings()).defaults, inmail: inmail.id } });
       expect('library: InMail default', (await CN.defaultTemplate('inmail'))?.title, 'Cold InMail');

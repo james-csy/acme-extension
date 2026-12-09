@@ -52,6 +52,8 @@ async function load() {
 
 function renderList() {
   const query = els.search.value.trim().toLowerCase();
+  // Rebuilding the list mustn't lose the keyboard's place, e.g. after Alt+↓ moves a template
+  const focusedId = document.activeElement?.closest?.('.item')?.dataset.id;
   els.groups.replaceChildren();
 
   for (const [type, { label, mode }] of Object.entries(CN.TEMPLATE_TYPES)) {
@@ -81,9 +83,18 @@ function renderList() {
       const item = document.createElement('button');
       item.type = 'button';
       item.className = `item${t.id === selectedId ? ' selected' : ''}`;
+      item.dataset.id = t.id;
       const name = document.createElement('span');
       name.className = 'name';
       name.textContent = t.title;
+      // Reordering works on the whole list, so it's off while a search hides some of it
+      if (!query && items.length > 1) {
+        const handle = document.createElement('span');
+        handle.className = 'handle';
+        handle.setAttribute('aria-hidden', 'true');
+        item.append(handle);
+        enableReorder(item, t);
+      }
       item.append(name);
       if (settings.defaults[type] === t.id) {
         const badge = document.createElement('span');
@@ -105,6 +116,80 @@ function renderList() {
 
   const showEmpty = !templates.length && selectedId === null && els.form.hidden;
   els.empty.hidden = !showEmpty;
+  if (focusedId) els.groups.querySelector(`.item[data-id="${CSS.escape(focusedId)}"]`)?.focus();
+}
+
+// ---- Reordering ---------------------------------------------------------
+// Templates are dragged within their type's group, or moved with Alt+↑/↓. The order is saved
+// for the whole library and is the order the panel on LinkedIn lists them in.
+
+let draggingId = null;
+
+function clearDropMarks() {
+  els.groups.querySelectorAll('.drop-before, .drop-after').forEach((node) => node.classList.remove('drop-before', 'drop-after'));
+}
+
+function enableReorder(item, template) {
+  item.draggable = true;
+  item.title = 'Drag to reorder, or Alt+↑/↓';
+  const dropAfter = (event) => {
+    const rect = item.getBoundingClientRect();
+    return event.clientY > rect.top + rect.height / 2;
+  };
+  const sameGroup = () => templates.find((t) => t.id === draggingId)?.type === template.type;
+
+  item.addEventListener('dragstart', (event) => {
+    draggingId = template.id;
+    event.dataTransfer.effectAllowed = 'move';
+    event.dataTransfer.setData('text/plain', template.title);
+    requestAnimationFrame(() => item.classList.add('dragging'));
+  });
+  item.addEventListener('dragend', () => {
+    draggingId = null;
+    item.classList.remove('dragging');
+    clearDropMarks();
+  });
+  item.addEventListener('dragover', (event) => {
+    if (!draggingId || !sameGroup()) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = 'move';
+    const after = dropAfter(event);
+    clearDropMarks();
+    if (draggingId !== template.id) item.classList.add(after ? 'drop-after' : 'drop-before');
+  });
+  item.addEventListener('drop', (event) => {
+    if (!draggingId || !sameGroup()) return;
+    event.preventDefault();
+    const moved = draggingId;
+    draggingId = null;
+    clearDropMarks();
+    if (moved !== template.id) moveTemplate(moved, template.id, dropAfter(event));
+  });
+  item.addEventListener('keydown', (event) => {
+    if (!event.altKey || (event.key !== 'ArrowUp' && event.key !== 'ArrowDown')) return;
+    event.preventDefault();
+    const group = templates.filter((t) => t.type === template.type);
+    const index = group.findIndex((t) => t.id === template.id);
+    const target = group[index + (event.key === 'ArrowUp' ? -1 : 1)];
+    if (target) moveTemplate(template.id, target.id, event.key === 'ArrowDown');
+  });
+}
+
+// Puts template `id` just before (or after) template `targetId` and saves the new order
+async function moveTemplate(id, targetId, after) {
+  const moving = templates.find((t) => t.id === id);
+  const rest = templates.filter((t) => t.id !== id);
+  const index = rest.findIndex((t) => t.id === targetId);
+  if (!moving || index === -1) return;
+  rest.splice(after ? index + 1 : index, 0, moving);
+  templates = rest;
+  renderList();
+  try {
+    await CN.saveOrder(templates.map((t) => t.id));
+  } catch (error) {
+    els.libraryStatus.textContent = `Couldn't save the new order: ${error.message}`;
+    await load();
+  }
 }
 
 // ---- Editor -------------------------------------------------------------

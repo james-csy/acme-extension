@@ -60,6 +60,22 @@ button.danger { color: var(--danger); }
 .item:hover { background: var(--surface); border-color: transparent; }
 .item.selected { background: var(--surface); border-color: var(--accent); }
 .item .name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Reordering: the grip sits in the gutter left of the item, so titles line up whether or not it's there */
+.item { position: relative; }
+.item .handle {
+  position: absolute; left: -12px; top: 50%; width: 9px; height: 14px; margin-top: -7px; cursor: grab;
+  background: radial-gradient(circle, var(--muted) 1.25px, transparent 1.75px) 0 0 / 4.5px 4.67px;
+  opacity: 0; transition: opacity .12s;
+}
+.item:hover .handle, .item:focus-visible .handle { opacity: 1; }
+.item[draggable="true"]:active { cursor: grabbing; }
+.item.dragging { opacity: .4; }
+.item.drop-before::before, .item.drop-after::after {
+  content: ''; position: absolute; left: 6px; right: 6px; height: 2px; border-radius: 1px; background: var(--accent);
+  pointer-events: none;
+}
+.item.drop-before::before { top: -2px; }
+.item.drop-after::after { bottom: -2px; }
 .badge { font-size: 11px; padding: 1px 8px; border-radius: 8px; background: var(--success-bg); color: var(--success); }
 .group-empty { font-size: 12px; color: var(--muted); padding: 4px 10px; margin: 0; }
 .sidebar-actions { display: flex; gap: 8px; margin-top: auto; }

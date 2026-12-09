@@ -1,8 +1,10 @@
 // The template library, in chrome.storage.sync so it follows the person across their Chrome profiles:
 //   'tpl:<id>'  -> { id, title, type, subject?, body, updatedAt }   one key per template (sync caps each item at 8 KB)
 //   'settings'  -> { defaults: { connection_note: '<id>', inmail: '<id>' }, autoFill: true }
+//   'order'     -> ['<id>', ...]   the order the person arranged templates in; ones not listed go last, by title
 (() => {
   const PREFIX = 'tpl:';
+  const ORDER = 'order';
   // Fixed id so two scripts migrating at the same moment can't create duplicates
   const MIGRATED_ID = 'tpl_connection_note';
   const DEFAULT_SETTINGS = { defaults: {}, autoFill: true };
@@ -29,10 +31,36 @@
 
   async function listTemplates() {
     const all = await readAll();
+    const order = Array.isArray(all[ORDER]) ? all[ORDER] : [];
+    const position = (t) => {
+      const i = order.indexOf(t.id);
+      return i === -1 ? Infinity : i;
+    };
     return Object.entries(all)
       .filter(([key]) => key.startsWith(PREFIX))
       .map(([, template]) => template)
-      .sort((a, b) => a.title.localeCompare(b.title));
+      .sort((a, b) => position(a) - position(b) || a.title.localeCompare(b.title));
+  }
+
+  // Saves the order templates are listed in, in the editor and the panel. `ids` is every template
+  // in its new place; ids of templates that no longer exist are dropped.
+  // Order changes run one after another, like settings, so a quick drag and a new template can't
+  // overwrite each other.
+  let orderQueue = Promise.resolve();
+  function updateOrder(change) {
+    const run = async () => {
+      const all = await chrome.storage.sync.get(null);
+      const current = Array.isArray(all[ORDER]) ? all[ORDER] : [];
+      const order = change(current).filter((id, i, ids) => all[PREFIX + id] && ids.indexOf(id) === i);
+      await chrome.storage.sync.set({ [ORDER]: order });
+      return order;
+    };
+    orderQueue = orderQueue.then(run, run);
+    return orderQueue;
+  }
+
+  function saveOrder(ids) {
+    return updateOrder(() => ids);
   }
 
   async function getSettings() {
@@ -55,14 +83,17 @@
     return settingsQueue;
   }
 
+  // A new template goes at the end of the list, once there is an arranged order to add it to
   async function saveTemplate(fields) {
     const template = { ...fields, id: fields.id || `tpl_${crypto.randomUUID().slice(0, 8)}`, updatedAt: Date.now() };
     await chrome.storage.sync.set({ [PREFIX + template.id]: template });
+    if (!fields.id) await updateOrder((order) => (order.length ? [...order, template.id] : order));
     return template;
   }
 
   async function deleteTemplate(id) {
     await chrome.storage.sync.remove(PREFIX + id);
+    await updateOrder((order) => order.filter((other) => other !== id));
     await saveSettings(({ defaults }) => ({
       defaults: Object.fromEntries(Object.entries(defaults).filter(([, defaultId]) => defaultId !== id)),
     }));
@@ -111,6 +142,7 @@
 
   Object.assign(CN, {
     listTemplates,
+    saveOrder,
     getSettings,
     saveSettings,
     saveTemplate,
