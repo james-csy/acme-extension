@@ -323,7 +323,8 @@
     host.style.transition = 'left .25s cubic-bezier(.2,.8,.2,1), top .25s cubic-bezier(.2,.8,.2,1)';
     clearTimeout(glide.timer);
     // 'none', not '': ends the glide even where it didn't run, e.g. in a background tab
-    glide.timer = setTimeout(() => (host.style.transition = 'none'), 300);
+    // (the panel may have closed by then)
+    glide.timer = setTimeout(() => host && (host.style.transition = 'none'), 300);
   }
 
   // A modal dialog (a connection note's, regular LinkedIn's native <dialog> or Sales Navigator's

@@ -593,6 +593,19 @@
       const besideChat = CN.personNear(host.querySelector('#josh [contenteditable]'));
       expect('names: new message beside another chat, named from its own window',
         [besideChat?.fullName, besideChat?.job?.company], ['Josh MacIntyre', 'Roadrunner']);
+      // A new message from a profile's Message button: its window names the person only in the card
+      // under the header. The page's "More profiles for you" sidebar has "View <Name>'s profile"
+      // links for other people, which aren't who the message is for (as a dialog, or not)
+      for (const windowAttrs of ['role="dialog"', 'class="new-message-window"']) {
+        host.innerHTML = `<main><aside><h2>More profiles for you</h2>
+            <a aria-label="View Teresa Otero Garcia’s profile" href="https://www.linkedin.com/in/teresa-otero/">Teresa Otero Garcia</a></aside>
+          <div ${windowAttrs}><h2>New message</h2>
+            <div><a href="https://www.linkedin.com/in/erinmcinerney/"><span>Erin McInerney</span></a><p>Vice President, Global Deal Operations</p></div>
+            <input placeholder="Subject (optional)" />
+            <form><div contenteditable="true" aria-label="Write a message…"></div></form></div></main>`;
+        const newMessage = CN.personNear(host.querySelector('[contenteditable]'));
+        expect(`names: new message on a profile, not someone in the sidebar (${windowAttrs})`, newMessage?.fullName, 'Erin McInerney');
+      }
       host.innerHTML = '';
       store.local = {};
       const cancelled = !clickItem('2nd touch');

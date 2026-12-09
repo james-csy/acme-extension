@@ -72,14 +72,26 @@
   // boundaries) at most `maxDepth` levels and never out of its window, with the id from their
   // profile link when there is one. Skips the signed-in person's own name, which appears on their
   // sent messages.
+  // The box's window (a pop-up chat, a message or note dialog): the search ends there. Outside it
+  // is the page around it, e.g. a profile's "More profiles for you" sidebar, whose "View <Name>'s
+  // profile" links are other people.
+  const WINDOW = 'dialog, [role="dialog"], .msg-overlay-conversation-bubble';
   function findPerson(box, sources, maxDepth) {
     const own = ownName();
+    // A sidebar is someone else's unless the box is in it (pop-up chats sit in an <aside>)
+    const boxAside = box.closest('aside');
+    const inOtherAside = (el) => {
+      const aside = el.closest('aside');
+      return Boolean(aside) && aside !== boxAside;
+    };
     let node = box;
     for (let depth = 0; node && depth < maxDepth; depth += 1) {
+      if (node !== box && node.matches?.(WINDOW)) break;
       node = node.parentElement || node.getRootNode?.().host || null;
       if (!node || holdsOtherBox(node, box)) break;
       for (const [selector, read] of sources) {
         for (const el of node?.querySelectorAll?.(selector) || []) {
+          if (inOtherAside(el)) continue;
           const name = read(el).replace(/Status is \w+/g, '').replace(/[’']s profile$/, '').replace(/\s+/g, ' ').trim();
           if (looksLikeName(name) && name !== own) {
             return { fullName: name, profileId: CN.profileIdOf(el.closest('a[href]')?.getAttribute('href')), job: jobNear(node, el, name) };
